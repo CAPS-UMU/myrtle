@@ -55,7 +55,7 @@ def rankWithShelves(title, df, colorCol, shelfMetric="FMADDsMULsPerCore",htmlTab
         "timed",
         "mnk",
         "FMADDsMULsPerCore",
-        "mnkRem",
+        "(m/8)nk",
         "mMod8",
         "m > k",
         "n > k",

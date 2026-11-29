@@ -251,6 +251,7 @@ class TSA_C_Remainder(TileSizeAnalyzer):
         # df = applyRemainderSize(df,"kRem","K","k") 
         df["mnkRem"] = df[["mRem","nRem","kRem"]].apply(lambda x: (int(x["mRem"]),int(x["nRem"]),int(x["kRem"])),axis=1)
         df["mnk"] = df[["m","n","k"]].apply(lambda x: int(x["m"])*int(x["n"])*int(x["k"]),axis=1)
+        df["(m/8)nk"] = df[["m","n","k"]].apply(lambda x: (int(x["m"])/8)*int(x["n"])*int(x["k"]),axis=1)
         df["1/mRem"]=1/df["mRem"]
         df["m/mRem"]=df["m"]/df["mRem"]
         df["m % 8"]=df["m"] % 8
