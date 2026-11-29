@@ -569,7 +569,12 @@ def print_dfs_top10_table(
 
     # Concatenate side-by-side with MultiIndex column hierarchy
     combined_table = pd.concat(prepared_dfs, axis=1, keys=names)
-
+    flat_combined_table = pd.concat(prepared_dfs)
+    flat_combined_table[flat_combined_table["timed"]==False].to_csv(
+        f"{output_path}.untimed.csv",
+        index=False,
+    )
+    
     # Ensure the parent directory exists
     out_file = pathlib.Path(output_path)
     out_file.parent.mkdir(parents=True, exist_ok=True)
@@ -577,7 +582,7 @@ def print_dfs_top10_table(
     # Write string representation to file
     with open(out_file, "w", encoding="utf-8") as f:
         f.write(combined_table.to_string())
-
+    return flat_combined_table[flat_combined_table["timed"]==False].copy()
 
 def pruneApproach5(timed, analyzed, full):
      expName = getExpName(timed)
@@ -588,16 +593,17 @@ def pruneApproach5(timed, analyzed, full):
      theNames=["naive mnk", "naive mnk, m | 8","deeploy"]
      theFile=f"{pathlib.Path(__file__).parent.resolve()}/out/{expName}-top10s.out"
      if deeploy_ties is not None:
-        print_dfs_top10_table(theDFs,theNames,theFile)
+        untimed_top_10 = print_dfs_top10_table(theDFs,theNames,theFile)
      else:
-        print_dfs_top10_table(theDFs[:-1],theNames[:-1],theFile)
-
+        untimed_top_10 = print_dfs_top10_table(theDFs[:-1],theNames[:-1],theFile)
      myrtle_ties, table2, myrtle_priority = sm.myrtle(analyzed,timed)
      #new_myrtle_ties, table2, myrtle_priority = sm.new_myrtle(analyzed,timed)
      mnk_myrtle_ties, table3, mnk_myrtle_priority = sm.mnk_myrtle(analyzed,timed)
      fastestID = bestObserved(timed)["FakeNN JSON Name"]
-     point_labels=["naive mnk", "naive mnk, m | 8","fastest observed","myrtle","naive mnk + myrtle pruning","deeploy"]
-     pointIDs=[getPointIDs(mnk_ties),getPointIDs(mnk_mDiv8_ties),[fastestID],getPointIDs(myrtle_ties),getPointIDs(mnk_myrtle_ties),getPointIDs(deeploy_ties)]
+    #  point_labels=["naive mnk", "naive mnk, m | 8","fastest observed","myrtle","naive mnk + myrtle pruning","deeploy"]
+     #pointIDs=[getPointIDs(mnk_ties),getPointIDs(mnk_mDiv8_ties),[fastestID],getPointIDs(myrtle_ties),getPointIDs(mnk_myrtle_ties),getPointIDs(deeploy_ties)]
+     point_labels=["naive mnk", "mnk, m | 8","mnk + myrtle pruning","deeploy","fastest observed","myrtle"]
+     pointIDs=[getPointIDs(mnk_ties),getPointIDs(mnk_mDiv8_ties),getPointIDs(mnk_myrtle_ties),getPointIDs(deeploy_ties),[fastestID],getPointIDs(myrtle_ties)]
      sel_stats = maxMinAvg(expName,timed,point_ids=pointIDs,point_labels=point_labels)
      nickname=f"{expName}w-sel-method-comparison"
      sel_stats.to_csv(f"{pathlib.Path(__file__).parent.resolve()}/out/{nickname}.csv",index=False)
@@ -621,6 +627,10 @@ def pruneApproach5(timed, analyzed, full):
      aggressivelyPruned_ut = aggressivelyPruned[~aggressivelyPruned["FakeNN JSON Name"].isin(timed["FakeNN JSON Name"])]
      nickname=f"{expName}w-suggested-untimed-ss"
      aggressivelyPruned_ut.to_csv(f"{pathlib.Path(__file__).parent.resolve()}/out/{nickname}.csv",index=False)
+     untimed_top_10 = full[full["JSON Name"].isin(untimed_top_10["JSON Name"])]
+     nickname=f"{expName}w-untimed-top10-ss"
+     untimed_top_10.to_csv(f"{pathlib.Path(__file__).parent.resolve()}/out/{nickname}.csv",index=False)
+     
      expStats = printMethodologyStats(full, pruned, timed, aggressivelyPruned)
      nickname=f"{expName}w-methodology-stats"
      expStats["MxNxK"]=[expName]

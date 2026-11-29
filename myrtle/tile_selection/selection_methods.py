@@ -391,6 +391,9 @@ def mnk_myrtle(analyzed,timed,htmlTable=True):
          df= df[df["m > k"]==False].copy()
          if df.empty:
             raise(Exception("DF empty after removing ts with m > k"))
+         df= df[df["n > k"]==False].copy()
+         if df.empty:
+            raise(Exception("DF empty after removing ts with n > k"))
          return df
     m=timed["M"][0]
     n=timed["N"][0]

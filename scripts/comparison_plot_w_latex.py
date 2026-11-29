@@ -16,7 +16,7 @@ EXPERIMENTS = [
     ("384x384x384", "Mini LM"),
     ("192x384x384", "BGE Small"),
     ("128x768x768", "Roberta"),
-    ("512x512x512", "Bert"),
+    ("512x512x512", "Distilbert"),
 ]
 
 # Two-line experiment labels used for synchronized grouping and x-axis ordering

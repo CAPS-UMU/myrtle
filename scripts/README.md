@@ -64,3 +64,13 @@ Example graphing run:
 clear;bash graph-exp-data-beta.sh dims-csv-name-line-by-line-expanded-SS.input expanded-SS-db
 ```
 
+### superceded by
+
+```
+python graph.py output="compare-mnk2"
+```
+
+```
+python comparison_plot_w_latex.py
+```
+
