@@ -364,8 +364,8 @@ def myrtle(analyzed,timed,htmlTable=True):
     ut["timed"] = False
     combined = pd.concat([timed, ut])
     combined = combined.sort_values(by="FMADDsMULsPerCore",ascending=False)
-    #concatenated_df, table, high_priority_df, ties = rankWithShelves("(prioritizing m | 8, then smaller m*n / k ratio)",combined,"Avg m'_sz*n_sz / k_sz",htmlTable=htmlTable)
-    concatenated_df, table, high_priority_df, ties = rankWithShelves("(prioritizing m | 8, then smaller m*n / k ratio)",combined,"Avg m'_sz*n_sz / k_sz",shelfMetric="mnkPerCore",htmlTable=htmlTable)
+    concatenated_df, table, high_priority_df, ties = rankWithShelves("(prioritizing m | 8, then smaller m*n / k ratio)",combined,"Avg m'_sz*n_sz / k_sz",htmlTable=htmlTable)
+    #concatenated_df, table, high_priority_df, ties = rankWithShelves("(prioritizing m | 8, then smaller m*n / k ratio)",combined,"Avg m'_sz*n_sz / k_sz",shelfMetric="mnkPerCore",htmlTable=htmlTable)
     
     toTime=ties[~ties["FakeNN JSON Name"].isin(timed["FakeNN JSON Name"])]
     if not toTime.empty:
