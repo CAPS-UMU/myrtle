@@ -20,6 +20,13 @@ class Sizes:
     n_sz: int
     k_sz: int
 
+# we need the sum over all CL tile shapes 
+# the product m*n*k 
+# where we ignore the shape of boundary tiles!
+# then we divide this number of number of CC tiles to tell whether
+# it is dividing by CC tiles OR the avg summation over boundary tile shapes
+# that gives Myrtles' tile selection its edge.
+
 class ComputeCoreTile():
     def __init__(
         self,

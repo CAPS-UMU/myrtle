@@ -263,6 +263,9 @@ class TSA_C_Remainder(TileSizeAnalyzer):
         df["howNice"] = df["mRem"].apply(lambda r: "zero" if r == 0 else ("divisBy8" if r % 8 == 0 else "mean"))
         df["bothNice"]=df[["niceM", "niceMRem"]].apply(lambda r: True if r["niceM"] and r["niceMRem"] else False,axis=1)
         df["Total CC Tiles"] = df["SSR Config Count"]
+        df["mnk/Total CC Tiles"] = df["mnk"]/df["Total CC Tiles"]
+        df["mnk*Total CL Tiles"] = df["mnk"] * df["Total CL Tiles"]
+        df["mnkPerCore"] = df["mnk*Total CL Tiles"] / df["Total CC Tiles"]
         df["FMADDsMULsPerCore"] = df["FMADDsMULs"] / df["Total CC Tiles"]
         df["1/FMADDS"]=1/df["FMADDsMULsPerCore"]
         df["hypotenuse"] = df[["1/mRem","FMADDsMULsPerCore"]].apply(lambda x: math.sqrt(x["1/mRem"]*x["1/mRem"]+x["FMADDsMULsPerCore"]*x["FMADDsMULsPerCore"]),axis=1)

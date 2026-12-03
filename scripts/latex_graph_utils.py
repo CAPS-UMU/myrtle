@@ -2254,3 +2254,293 @@ def create_latex_diff_graph_FTO_continuous(
     )
 
     return fig_latex
+def create_latex_norm_graph(
+    df_sel_method, EXPERIMENT_LABELS, show_tiles=False, THRESHOLD=1.0
+):
+    """Creates a publication-style normalized execution time graph on a continuous
+    numeric x-axis, treating 'fastest observed' as a standard bar method ('FTO'
+    in the legend), capping y-axis at [0, THRESHOLD], cutting off bars/whiskers
+    above THRESHOLD, and displaying actual y-values above the graph (below the
+    title/legend) for bars with y > THRESHOLD.
+    """
+    # 1. Include all selection methods (including 'fastest observed')
+    unique_methods = [
+        "naive mnk",
+        "mnk, m | 8",
+        "mnk + myrtle pruning",
+        "deeploy",
+        "myrtle",
+        "fastest observed",
+    ]
+    method_legend_labels = {
+        m: ("FTO" if str(m).strip().lower() == "fastest observed" else str(m))
+        for m in unique_methods
+    }
+
+    latex_colors = [
+        "#636efa",  # dark blue
+        "#ef553b",  # red
+        "#19d3f3",  # cyan / light blue
+        "#ffa15a",  # orange
+        "#ab63fa",  # purple
+        "#00cc96",  # green
+    ]
+    hatch_patterns = ["/", "+", "\\", "-", ".", "x"]
+
+    # 2. Count non-null visible bars per experiment
+    num_exps = len(EXPERIMENT_LABELS)
+    bars_per_exp = []
+    for exp in EXPERIMENT_LABELS:
+        sub = df_sel_method[
+            (df_sel_method["Experiment"] == exp)
+            & (df_sel_method["sel_method"].isin(unique_methods))
+            & (df_sel_method["diff"].notna())
+        ]
+        bars_per_exp.append(len(sub))
+
+    # 3. Continuous geometry calculations:
+    # Redistributes missing bar width (e.g., missing deeploy bars in final two groups)
+    # into wider bars and uniform inter-group gaps
+    total_bars = sum(bars_per_exp)
+    total_axis_span = 100.0
+
+    bar_width = (total_axis_span * 0.95) / total_bars if total_bars > 0 else 1.0
+    inter_group_gap = (
+        (total_axis_span * 0.05) / (num_exps - 1) if num_exps > 1 else 0.0
+    )
+
+    # 4. Compute continuous x-coordinates for every bar and group center ticks
+    exp_x_coords = {}
+    exp_center_ticks = []
+    current_left = 0.0
+
+    for exp, n_bars in zip(EXPERIMENT_LABELS, bars_per_exp):
+        group_width = n_bars * bar_width
+        center_x = current_left + group_width / 2.0
+        exp_center_ticks.append(center_x)
+
+        sub = df_sel_method[df_sel_method["Experiment"] == exp]
+        present_methods = [
+            m
+            for m in unique_methods
+            if m in sub["sel_method"].values
+            and pd.notna(sub.loc[sub["sel_method"] == m, "diff"].values[0])
+        ]
+
+        exp_x_coords[exp] = {}
+        for bar_idx, m in enumerate(present_methods):
+            bar_center = current_left + (bar_idx + 0.5) * bar_width
+            exp_x_coords[exp][m] = bar_center
+
+        current_left += group_width + inter_group_gap
+
+    max_x = current_left - inter_group_gap if num_exps > 0 else 0.0
+    edge_padding = 0.0
+
+    y_upper_limit = float(THRESHOLD)
+
+    fig_latex = go.Figure()
+    overflow_annotations = []
+
+    # 5. Build bar traces positioned at continuous numeric coordinates
+    for i, method in enumerate(unique_methods):
+        df_sub = df_sel_method[df_sel_method["sel_method"] == method].copy()
+
+        x_vals = []
+        y_vals = []
+        err_plus = []
+        err_minus = []
+        custom_data_list = []
+
+        for exp in EXPERIMENT_LABELS:
+            match = df_sub[df_sub["Experiment"] == exp]
+            if not match.empty and pd.notna(match.iloc[0]["diff"]):
+                row = match.iloc[0]
+                raw_diff_val = float(row["diff"])
+                raw_max_diff_val = (
+                    float(row["max_diff"])
+                    if pd.notna(row.get("max_diff"))
+                    else raw_diff_val
+                )
+                raw_min_diff_val = (
+                    float(row["min_diff"])
+                    if pd.notna(row.get("min_diff"))
+                    else raw_diff_val
+                )
+
+                x_pos = exp_x_coords[exp].get(method)
+                if x_pos is None:
+                    continue
+
+                # Display actual y-value above the graph (and below title/legend) if bar exceeds THRESHOLD
+                if raw_diff_val > y_upper_limit:
+                    overflow_annotations.append(
+                        dict(
+                            text=f"<b>{raw_diff_val:.2f}</b>",
+                            xref="x",
+                            yref="paper",
+                            x=x_pos,
+                            y=1.015,
+                            xanchor="center",
+                            yanchor="bottom",
+                            showarrow=False,
+                            font=dict(
+                                family="CMU Sans Serif, Computer Modern Sans, DejaVu Sans, Helvetica, Arial, sans-serif",
+                                size=11,
+                                color="#111111",
+                            ),
+                        )
+                    )
+
+                # Clamp bar top and upper whisker at y = THRESHOLD
+                clamped_y = min(raw_diff_val, y_upper_limit)
+                clamped_max = min(raw_max_diff_val, y_upper_limit)
+                clamped_min = min(raw_min_diff_val, y_upper_limit)
+
+                x_vals.append(x_pos)
+                y_vals.append(clamped_y)
+                err_plus.append(max(0.0, clamped_max - clamped_y))
+                err_minus.append(max(0.0, clamped_y - clamped_min))
+
+                custom_data_list.append(
+                    [
+                        row.get("min_ts", ""),
+                        row.get("max_ts", ""),
+                        row.get("diff_text", ""),
+                        raw_min_diff_val,
+                        raw_max_diff_val,
+                        row.get("avg_ts", ""),
+                        exp,
+                        raw_diff_val,
+                    ]
+                )
+
+        if not x_vals:
+            continue
+
+        pattern_shape = hatch_patterns[i % len(hatch_patterns)]
+        bar_fill = latex_colors[i % len(latex_colors)]
+        legend_name = method_legend_labels[method]
+
+        fig_latex.add_trace(
+            go.Bar(
+                name=legend_name,
+                x=x_vals,
+                y=y_vals,
+                width=[bar_width] * len(x_vals),
+                cliponaxis=True,
+                marker=dict(
+                    color=bar_fill,
+                    pattern=dict(shape=pattern_shape, solidity=0.3, size=7),
+                    line=dict(color="#111111", width=1.1),
+                ),
+                error_y=dict(
+                    type="data",
+                    symmetric=False,
+                    array=err_plus,
+                    arrayminus=err_minus,
+                    thickness=1.2,
+                    width=4,
+                    color="#111111",
+                ),
+                customdata=custom_data_list,
+                hovertemplate=(
+                    "<b>%{customdata[6]}</b><br>"
+                    "Method: " + legend_name + "<br>"
+                    "Value: %{customdata[7]:.4f}<br>"
+                    "Avg TS: %{customdata[5]}<br>"
+                    "Min: %{customdata[3]:.4f}<br>"
+                    "Max: %{customdata[4]:.4f}<br>"
+                    "Min TS: %{customdata[0]}<br>"
+                    "Max TS: %{customdata[1]}<extra></extra>"
+                ),
+            )
+        )
+
+    # 6. Configure layout with title & legend above overflow labels
+    title_and_legend_y = 1.18
+
+    annotations = [
+        dict(
+            text="<b>Comparison of Tile Selection Methods for Snitch</b>",
+            xref="paper",
+            yref="paper",
+            x=0.0,
+            y=title_and_legend_y,
+            xanchor="left",
+            yanchor="middle",
+            showarrow=False,
+            font=dict(
+                family="CMU Sans Serif, Computer Modern Sans, DejaVu Sans, Helvetica, Arial, sans-serif",
+                size=14,
+                color="#111111",
+            ),
+        ),
+    ] + overflow_annotations
+
+    fig_latex.update_layout(
+        barmode="overlay",
+        plot_bgcolor="#FFFFFF",
+        paper_bgcolor="#FFFFFF",
+        font=dict(
+            family="CMU Sans Serif, Computer Modern Sans, DejaVu Sans, Helvetica, Arial, sans-serif",
+            size=13,
+            color="#111111",
+        ),
+        xaxis=dict(
+            title=dict(
+                text="Matrix Multiplication MxNxK",
+                font=dict(size=14),
+                standoff=10,
+            ),
+            range=[-edge_padding, max_x + edge_padding],
+            tickmode="array",
+            tickvals=exp_center_ticks,
+            ticktext=list(EXPERIMENT_LABELS),
+            showline=True,
+            linecolor="#111111",
+            linewidth=1.2,
+            mirror=True,
+            ticks="outside",
+            ticklen=5,
+            tickwidth=1.1,
+            tickcolor="#111111",
+            showgrid=False,
+        ),
+        yaxis=dict(
+            title=dict(
+                text="Normalized Execution Time",
+                font=dict(size=14),
+            ),
+            range=[0, y_upper_limit],
+            showline=True,
+            linecolor="#111111",
+            linewidth=1.2,
+            mirror=True,
+            ticks="outside",
+            ticklen=5,
+            tickwidth=1.1,
+            tickcolor="#111111",
+            showgrid=True,
+            gridcolor="#E2E2E2",
+            gridwidth=0.8,
+            zeroline=True,
+            zerolinecolor="#111111",
+            zerolinewidth=1.0,
+            automargin=False,
+        ),
+        annotations=annotations,
+        legend=dict(
+            orientation="h",
+            x=1.0,
+            xanchor="right",
+            y=title_and_legend_y,
+            yanchor="middle",
+            bgcolor="rgba(255, 255, 255, 0.95)",
+            bordercolor="#111111",
+            borderwidth=1.0,
+        ),
+        margin=dict(t=90, b=65, l=75, r=40),
+    )
+
+    return fig_latex

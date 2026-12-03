@@ -2,14 +2,13 @@ import plotly.express as px
 import plotly.io as pio
 import plotly.graph_objects as go
 import pandas as pd
+import numpy as np
 import math
 import re
 import pathlib
 import sys
 from scripts.graphUtils import scatterWithColorSymbol, plot_3d_scatter,scatterWithFlatColor, genLatexyGraphPDF,scatterWithColor, addScatterFlatColorMarker, stack_dfs_to_html_w_toggle,genShelfGraphPDF,jugaadTitle
-import pandas as pd
 from typing import List
-import numpy as np
 from typing import Tuple
 import tile_selection.selection_methods as sm
 from typing import List, Union
@@ -331,62 +330,7 @@ def getExpName(df):
     k=df["K"][0]
     return f"{m}x{n}x{k}" 
     
-# def maxMinAvg(timed,point_ids, point_labels)
-#     points = timed[timed[point_ids]]
-#     if len(point_ids) == 1:
-# def maxMinAvg(timed, point_ids, point_labels):
-#     # Map to store stats per label: label -> (min_dma, max_dma, avg_dma)
-#     label_stats = {}
 
-#     # Step 1-3: Slice timed df and compute (min, max, avg) for each point_id_list
-#     for id_list, label in zip(point_ids, point_labels):
-#         slice_df = timed[timed["FakeNN JSON Name"].isin(id_list)]
-
-#         if slice_df.empty:
-#             continue
-
-#         dma_series = slice_df["dma"]
-#         n_rows = len(slice_df)
-
-#         if n_rows == 1:
-#             val = dma_series.iloc[0]
-#             stats = (val, val, val)
-#         else:
-#             stats = (dma_series.min(), dma_series.max(), dma_series.mean())
-
-#         label_stats[label] = stats
-
-#     # Retrieve the average dma for "fastest observed"
-#     baseline_avg = None
-#     if "fastest observed" in label_stats:
-#         baseline_avg = label_stats["fastest observed"][2]
-
-#     # Step 4: Zip and print results for each pair
-#     for id_list, label in zip(point_ids, point_labels):
-#         if label not in label_stats:
-#             print(f"Point Label: {label} (No matching rows found in dataframe)")
-#             continue
-
-#         min_val, max_val, avg_val = label_stats[label]
-
-#         # 4.1 Print label and (min, max, avg)
-#         print(f"Point Label: {label}")
-#         print(
-#             f"  DMA - Min: {min_val:.4f}, Max: {max_val:.4f}, Avg: {avg_val:.4f}"
-#         )
-
-#         # 4.2 Print percentage difference against 'fastest observed'
-#         if baseline_avg is not None:
-#             pct_diff = ((avg_val - baseline_avg) / baseline_avg) * 100.0
-#             print(
-#                 f"  % Difference vs 'fastest observed': {pct_diff:+.2f}%\n"
-#             )
-#         else:
-#             print(
-#                 "  % Difference: 'fastest observed' baseline not found in labels\n"
-#             )
-import numpy as np
-import pandas as pd
 
 
 def maxMinAvg(expName, timed, point_ids, point_labels, verbose=False):
@@ -533,6 +477,302 @@ def maxMinAvg(expName, timed, point_ids, point_labels, verbose=False):
     ]
     return pd.DataFrame(result_rows, columns=cols)
 
+
+# given experiment name, timed data, baseline name, and (point id list,label) pairs:
+# find max, min and avg for each label
+# normalize label to baseline
+def maxMinAvgNorm(expName, timed, point_ids, point_labels, baselineName,verbose=False):
+    # Step 1: Pre-calculate slice statistics and best/worst rows
+    processed_stats = {}
+
+    for id_list, label in zip(point_ids, point_labels):
+        # Subset timed dataframe by matching "FakeNN JSON Name"
+        slice_df = timed[timed["FakeNN JSON Name"].isin(id_list)]
+
+        if slice_df.empty:
+            continue
+
+        dma_series = slice_df["dma"]
+        min_val = dma_series.min()
+        max_val = dma_series.max()
+        avg_val = dma_series.mean()
+
+        # Find row corresponding to the minimum DMA value
+        min_row = slice_df.loc[slice_df["dma"] == min_val].iloc[0]
+        min_ts = min_row["JSON Name"]
+
+        # Find row corresponding to the maximum DMA value
+        max_row = slice_df.loc[slice_df["dma"] == max_val].iloc[0]
+        max_ts = max_row["JSON Name"]
+
+        # avg_ts rules: contains max_ts when max == min, otherwise 'n/a'
+        if max_val == min_val:
+            avg_ts = max_ts
+        else:
+            avg_ts = "n/a"
+
+        processed_stats[label] = {
+            "min": min_val,
+            "max": max_val,
+            "avg": avg_val,
+            "min_ts": min_ts,
+            "max_ts": max_ts,
+            "avg_ts": avg_ts,
+        }
+
+    # Baseline statistics for 'fastest observed'
+    baseline_avg = None
+    baseline_max = None
+    baseline_min = None
+    if baselineName in processed_stats:
+        baseline_avg = processed_stats[baselineName]["avg"]
+        baseline_max = processed_stats[baselineName]["max"]
+        baseline_min = processed_stats[baselineName]["min"]
+
+    # Step 2: Print expName before printing point label statistics (only if verbose)
+    if verbose:
+        print(f"Experiment: {expName}")
+
+    # Step 3 & 4: Print stats per label (if verbose) and populate output rows
+    result_rows = []
+
+    for id_list, label in zip(point_ids, point_labels):
+        if label not in processed_stats:
+            if verbose:
+                print(
+                    f"Point Label: {label} (No matching rows found in dataframe)"
+                )
+            continue
+
+        stats = processed_stats[label]
+        min_val = stats["min"]
+        max_val = stats["max"]
+        avg_val = stats["avg"]
+        min_ts = stats["min_ts"]
+        max_ts = stats["max_ts"]
+        avg_ts = stats["avg_ts"]
+
+        # Calculate percentage differences relative to baseline
+        if baseline_avg is not None:
+            avg_norm = ((avg_val) / baseline_avg)
+        else:
+            avg_norm = np.nan
+
+        if baseline_max is not None:
+            max_norm = ((max_val) / baseline_max)
+        else:
+            max_norm = np.nan
+
+        if baseline_min is not None:
+            min_norm = ((min_val) / baseline_min) 
+        else:
+            min_norm = np.nan
+
+        # Conditionally print stats
+        if verbose:
+            print(f"Point Label: {label}")
+            if min_val == max_val:
+                print(
+                    f"  DMA - Min: {min_val:.4f}, Max: {max_val:.4f}, Avg: {avg_val:.4f}"
+                )
+                print(f"  JSON Name: {min_ts} (no ties)")
+            else:
+                print(
+                    f"  DMA - Min: {min_val:.4f} (JSON Name: {min_ts}), "
+                    f"Max: {max_val:.4f} (JSON Name: {max_ts}), "
+                    f"Avg: {avg_val:.4f}"
+                )
+
+            if not np.isnan(avg_norm):
+                print(
+                    f"  Normalized Avg: '{baselineName}': {avg_norm:+.5f}\n"
+                )
+            else:
+                print(
+                    f"  Normalized Avg: '{baselineName}' baseline not found in labels\n"
+                )
+
+        # Append row for the returned DataFrame
+        result_rows.append(
+            {
+                "sel_method": label,
+                "exp_name": expName,
+                "max": max_val,
+                "min": min_val,
+                "avg": avg_val,
+                "max_ts": max_ts,
+                "min_ts": min_ts,
+                "avg_ts": avg_ts,
+                "diff": avg_norm,
+                "max_diff": max_norm,
+                "min_diff": min_norm,
+            }
+        )
+
+    # DataFrame columns specification
+    cols = [
+        "sel_method",
+        "exp_name",
+        "max",
+        "min",
+        "avg",
+        "max_ts",
+        "min_ts",
+        "avg_ts",
+        "diff",
+        "max_diff",
+        "min_diff",
+    ]
+    return pd.DataFrame(result_rows, columns=cols)
+
+# given experiment name, timed data, baseline name, and (point id list,label) pairs:
+# find max, min and avg for each label
+# normalize label to baseline
+def maxMinAvgNormPct(expName, timed, point_ids, point_labels, baselineName,verbose=False):
+    # Step 1: Pre-calculate slice statistics and best/worst rows
+    processed_stats = {}
+
+    for id_list, label in zip(point_ids, point_labels):
+        # Subset timed dataframe by matching "FakeNN JSON Name"
+        slice_df = timed[timed["FakeNN JSON Name"].isin(id_list)]
+
+        if slice_df.empty:
+            continue
+
+        dma_series = slice_df["dma"]
+        min_val = dma_series.min()
+        max_val = dma_series.max()
+        avg_val = dma_series.mean()
+
+        # Find row corresponding to the minimum DMA value
+        min_row = slice_df.loc[slice_df["dma"] == min_val].iloc[0]
+        min_ts = min_row["JSON Name"]
+
+        # Find row corresponding to the maximum DMA value
+        max_row = slice_df.loc[slice_df["dma"] == max_val].iloc[0]
+        max_ts = max_row["JSON Name"]
+
+        # avg_ts rules: contains max_ts when max == min, otherwise 'n/a'
+        if max_val == min_val:
+            avg_ts = max_ts
+        else:
+            avg_ts = "n/a"
+
+        processed_stats[label] = {
+            "min": min_val,
+            "max": max_val,
+            "avg": avg_val,
+            "min_ts": min_ts,
+            "max_ts": max_ts,
+            "avg_ts": avg_ts,
+        }
+
+    # Baseline statistics for 'fastest observed'
+    baseline_avg = None
+    baseline_max = None
+    baseline_min = None
+    if baselineName in processed_stats:
+        baseline_avg = processed_stats[baselineName]["avg"]
+        baseline_max = processed_stats[baselineName]["max"]
+        baseline_min = processed_stats[baselineName]["min"]
+
+    # Step 2: Print expName before printing point label statistics (only if verbose)
+    if verbose:
+        print(f"Experiment: {expName}")
+
+    # Step 3 & 4: Print stats per label (if verbose) and populate output rows
+    result_rows = []
+
+    for id_list, label in zip(point_ids, point_labels):
+        if label not in processed_stats:
+            if verbose:
+                print(
+                    f"Point Label: {label} (No matching rows found in dataframe)"
+                )
+            continue
+
+        stats = processed_stats[label]
+        min_val = stats["min"]
+        max_val = stats["max"]
+        avg_val = stats["avg"]
+        min_ts = stats["min_ts"]
+        max_ts = stats["max_ts"]
+        avg_ts = stats["avg_ts"]
+
+        # Calculate percentage differences relative to baseline
+        if baseline_avg is not None:
+            avg_norm = ((avg_val) / baseline_avg)*100
+        else:
+            avg_norm = np.nan
+
+        if baseline_max is not None:
+            max_norm = ((max_val) / baseline_max)*100
+        else:
+            max_norm = np.nan
+
+        if baseline_min is not None:
+            min_norm = ((min_val) / baseline_min)*100
+        else:
+            min_norm = np.nan
+
+        # Conditionally print stats
+        if verbose:
+            print(f"Point Label: {label}")
+            if min_val == max_val:
+                print(
+                    f"  DMA - Min: {min_val:.4f}, Max: {max_val:.4f}, Avg: {avg_val:.4f}"
+                )
+                print(f"  JSON Name: {min_ts} (no ties)")
+            else:
+                print(
+                    f"  DMA - Min: {min_val:.4f} (JSON Name: {min_ts}), "
+                    f"Max: {max_val:.4f} (JSON Name: {max_ts}), "
+                    f"Avg: {avg_val:.4f}"
+                )
+
+            if not np.isnan(avg_norm):
+                print(
+                    f"  Normalized Avg: '{baselineName}': {avg_norm:+.5f}\n"
+                )
+            else:
+                print(
+                    f"  Normalized Avg: '{baselineName}' baseline not found in labels\n"
+                )
+
+        # Append row for the returned DataFrame
+        result_rows.append(
+            {
+                "sel_method": label,
+                "exp_name": expName,
+                "max": max_val,
+                "min": min_val,
+                "avg": avg_val,
+                "max_ts": max_ts,
+                "min_ts": min_ts,
+                "avg_ts": avg_ts,
+                "diff": avg_norm,
+                "max_diff": max_norm,
+                "min_diff": min_norm,
+            }
+        )
+
+    # DataFrame columns specification
+    cols = [
+        "sel_method",
+        "exp_name",
+        "max",
+        "min",
+        "avg",
+        "max_ts",
+        "min_ts",
+        "avg_ts",
+        "diff",
+        "max_diff",
+        "min_diff",
+    ]
+    return pd.DataFrame(result_rows, columns=cols)
+
+
 def print_dfs_top10_table(
     df_list: List[pd.DataFrame],
     names: List[str],
@@ -604,7 +844,12 @@ def pruneApproach5(timed, analyzed, full):
      #pointIDs=[getPointIDs(mnk_ties),getPointIDs(mnk_mDiv8_ties),[fastestID],getPointIDs(myrtle_ties),getPointIDs(mnk_myrtle_ties),getPointIDs(deeploy_ties)]
      point_labels=["naive mnk", "mnk, m | 8","mnk + myrtle pruning","deeploy","fastest observed","myrtle"]
      pointIDs=[getPointIDs(mnk_ties),getPointIDs(mnk_mDiv8_ties),getPointIDs(mnk_myrtle_ties),getPointIDs(deeploy_ties),[fastestID],getPointIDs(myrtle_ties)]
-     sel_stats = maxMinAvg(expName,timed,point_ids=pointIDs,point_labels=point_labels)
+     # normalize to mnk
+     #sel_stats = maxMinAvgNorm(expName,timed,point_ids=pointIDs,point_labels=point_labels,baselineName= "fastest observed",verbose=True)# normlize to 'baseline' using 1
+    # normlize to '"mnk, m | 8"' using 1
+     sel_stats = maxMinAvgNormPct(expName,timed,point_ids=pointIDs,point_labels=point_labels,baselineName="mnk, m | 8",verbose=True)
+    # normlize to FTO using percentage
+    # sel_stats = maxMinAvg(expName,timed,point_ids=pointIDs,point_labels=point_labels)
      nickname=f"{expName}w-sel-method-comparison"
      sel_stats.to_csv(f"{pathlib.Path(__file__).parent.resolve()}/out/{nickname}.csv",index=False)
      
