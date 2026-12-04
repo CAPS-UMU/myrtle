@@ -847,9 +847,9 @@ def pruneApproach5(timed, analyzed, full):
      # normalize to mnk
      #sel_stats = maxMinAvgNorm(expName,timed,point_ids=pointIDs,point_labels=point_labels,baselineName= "fastest observed",verbose=True)# normlize to 'baseline' using 1
     # normlize to '"mnk, m | 8"' using 1
-     sel_stats = maxMinAvgNormPct(expName,timed,point_ids=pointIDs,point_labels=point_labels,baselineName="mnk, m | 8",verbose=True)
+     #sel_stats = maxMinAvgNormPct(expName,timed,point_ids=pointIDs,point_labels=point_labels,baselineName="mnk, m | 8",verbose=True)
     # normlize to FTO using percentage
-    # sel_stats = maxMinAvg(expName,timed,point_ids=pointIDs,point_labels=point_labels)
+     sel_stats = maxMinAvg(expName,timed,point_ids=pointIDs,point_labels=point_labels)
      nickname=f"{expName}w-sel-method-comparison"
      sel_stats.to_csv(f"{pathlib.Path(__file__).parent.resolve()}/out/{nickname}.csv",index=False)
      

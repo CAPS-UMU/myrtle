@@ -23,7 +23,7 @@ for p in [PROJECT_ROOT, INNER_MYRTLE]:
 
 # 3. Now the import works without breaking internal imports inside TSA_C_Remainder:
 import myrtle.tile_static_analysis.TSA_C_Remainder as TSA
-import myrtle.tile_selection.prune_approach_5 as TSS
+import myrtle.tile_selection.curate as TSS
 
 subfigEpi=r"""
             \bottomrule
@@ -310,7 +310,8 @@ def visualizePruning(timed, analyzed, full, titleOfWebpage):
         index=False)
 
     #  special_figs,more_figs, table = pruneApproach3(timed,analyzed,full)
-     special_figs, more_figs, table = TSS.pruneApproach5(timed,analyzed,full)
+    #  special_figs, more_figs, table = TSS.pruneApproach5(timed,analyzed,full)
+     special_figs, more_figs, table = TSS.curate(timed,analyzed,full)
      
      return saveFigsInHTML(special_figs, more_figs, titleOfWebpage,table)
 

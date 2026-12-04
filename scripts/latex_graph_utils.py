@@ -2254,6 +2254,7 @@ def create_latex_diff_graph_FTO_continuous(
     )
 
     return fig_latex
+
 def create_latex_norm_graph(
     df_sel_method, EXPERIMENT_LABELS, show_tiles=False, THRESHOLD=1.0
 ):
@@ -2541,6 +2542,390 @@ def create_latex_norm_graph(
             borderwidth=1.0,
         ),
         margin=dict(t=90, b=65, l=75, r=40),
+    )
+
+    return fig_latex
+
+def create_latex_diff_graph_FTO_continuous2(
+    df_sel_method,
+    EXPERIMENT_LABELS,
+    show_tiles=False,
+    bar_order=[
+        "↑mnk",
+        "↑mnk, m|8",
+        "↑mnk, myrtle",
+        "deeploy*",
+        "myrtle",
+        "fastest observed",
+    ],
+):
+    """Creates a publication-style reproduction of the diff graph omitting 'fastest observed'
+
+    bars, placed on a continuous numeric x-axis.
+
+    Whitespace from the missing bars in the final two groups is redistributed:
+- Equal inter-group whitespace gaps across all groups.
+- Uniformly widened bars across the entire canvas.
+- Labels and whisker annotations cleanly placed above the upper error tips.
+- FTO avg_ts displayed under the x-axis in italic (#00cc96), with the 'FTO'
+      label anchored to the bottom-left outside the axis area.
+    """
+    # 1. Filter out 'fastest observed' and order selection methods according to bar_order
+    all_methods = df_sel_method["sel_method"].unique().tolist()
+    non_fto_methods = [
+        m for m in all_methods if str(m).strip().lower() != "fastest observed"
+    ]
+
+    norm_to_method = {}
+    for m in non_fto_methods:
+        key = str(m).strip().lower()
+        norm_to_method.setdefault(key, m)
+
+    ordered_methods = []
+    seen_keys = set()
+    if bar_order:
+        for target in bar_order:
+            key = str(target).strip().lower()
+            if key == "fastest observed" or key in seen_keys:
+                continue
+            if key in norm_to_method:
+                ordered_methods.append(norm_to_method[key])
+                seen_keys.add(key)
+
+    for m in non_fto_methods:
+        key = str(m).strip().lower()
+        if key not in seen_keys:
+            ordered_methods.append(m)
+            seen_keys.add(key)
+
+    unique_methods = ordered_methods
+
+    latex_colors = [
+        "#636efa",
+        "#ef553b",
+        "#19d3f3",
+        "#ffa15a",
+        "#ab63fa",
+    ]
+    hatch_patterns = ["/", "+", "\\", "-", "."]
+
+    # 2. Extract fastest observed avg_ts lookup per experiment
+    df_fto = df_sel_method[
+        df_sel_method["sel_method"].astype(str).str.strip().str.lower()
+        == "fastest observed"
+    ]
+    fto_ts_map = {}
+    for _, r in df_fto.iterrows():
+        val = r.get("avg_ts")
+        if pd.isna(val) or str(val).strip() == "" or str(val).strip().lower() == "n/a":
+            val = r.get("min_ts", "")
+        fto_ts_map[r["Experiment"]] = str(val) if pd.notna(val) else ""
+
+    # 3. Count non-null visible bars per experiment
+    num_exps = len(EXPERIMENT_LABELS)
+    bars_per_exp = []
+    for exp in EXPERIMENT_LABELS:
+        sub = df_sel_method[
+            (df_sel_method["Experiment"] == exp)
+            & (df_sel_method["sel_method"].isin(unique_methods))
+            & (df_sel_method["diff"].notna())
+        ]
+        bars_per_exp.append(len(sub))
+
+    # 4. Continuous geometry calculations:
+    # Redistributes the missing bar width into wider bars and uniform inter-group gaps
+    total_bars = sum(bars_per_exp)
+    total_axis_span = 100.0
+
+    bar_width = (total_axis_span * 0.95) / total_bars
+    inter_group_gap = (
+        (total_axis_span * 0.05) / (num_exps - 1) if num_exps > 1 else 0.0
+    )
+
+    # 5. Compute continuous x-coordinates for every bar and group center ticks
+    exp_x_coords = {}
+    exp_center_ticks = []
+    current_left = 0.0
+
+    for exp, n_bars in zip(EXPERIMENT_LABELS, bars_per_exp):
+        group_width = n_bars * bar_width
+        center_x = current_left + group_width / 2.0
+        exp_center_ticks.append(center_x)
+
+        sub = df_sel_method[df_sel_method["Experiment"] == exp]
+        present_methods = [
+            m
+            for m in unique_methods
+            if m in sub["sel_method"].values
+            and pd.notna(sub.loc[sub["sel_method"] == m, "diff"].values[0])
+        ]
+
+        exp_x_coords[exp] = {}
+        for bar_idx, m in enumerate(present_methods):
+            bar_center = current_left + (bar_idx + 0.5) * bar_width
+            exp_x_coords[exp][m] = bar_center
+
+        current_left += group_width + inter_group_gap
+
+    max_x = current_left - inter_group_gap
+    edge_padding = 0  # inter_group_gap / 2.0
+
+    # 6. Format multi-line tick labels with colored italic FTO avg_ts
+    tick_labels = []
+    for exp in EXPERIMENT_LABELS:
+        ts_val = fto_ts_map.get(exp, "")
+        if ts_val:
+            styled_ts = f"<span style='color: #00cc96;'><i>{ts_val}</i></span>"
+            tick_labels.append(f"{exp}<br>{styled_ts}")
+        else:
+            tick_labels.append(f"{exp}<br>")
+
+    # 7. Compute global peak height for y-axis headroom
+    global_max = 0.0
+    for _, row in df_sel_method.iterrows():
+        if str(row.get("sel_method", "")).strip().lower() == "fastest observed":
+            continue
+        diff_val = row.get("diff", 0.0)
+        max_diff_val = row.get("max_diff", diff_val)
+        current_peak = max(
+            diff_val if pd.notna(diff_val) else 0.0,
+            max_diff_val if pd.notna(max_diff_val) else 0.0,
+        )
+        if current_peak > global_max:
+            global_max = current_peak
+
+    y_upper_limit = global_max * 1.10 if global_max > 0 else 10.0
+
+    fig_latex = go.Figure()
+
+    # 8. Build bar traces positioned at continuous numeric coordinates
+    for i, method in enumerate(unique_methods):
+        df_sub = df_sel_method[df_sel_method["sel_method"] == method].copy()
+
+        x_vals = []
+        y_vals = []
+        bar_text = []
+        whisker_tops = []
+        err_plus = []
+        err_minus = []
+        custom_data_list = []
+
+        for exp in EXPERIMENT_LABELS:
+            match = df_sub[df_sub["Experiment"] == exp]
+            if not match.empty and pd.notna(match.iloc[0]["diff"]):
+                row = match.iloc[0]
+                pct = f"<b>{row['diff_text']}</b>"
+                diff_val = row["diff"]
+                max_diff_val = (
+                    row["max_diff"]
+                    if pd.notna(row.get("max_diff"))
+                    else diff_val
+                )
+                min_diff_val = (
+                    row["min_diff"]
+                    if pd.notna(row.get("min_diff"))
+                    else diff_val
+                )
+
+                x_pos = exp_x_coords[exp].get(method)
+                if x_pos is None:
+                    continue
+
+                x_vals.append(x_pos)
+                y_vals.append(diff_val)
+                whisker_tops.append(max(diff_val, max_diff_val))
+                err_plus.append(max(0.0, max_diff_val - diff_val))
+                err_minus.append(max(0.0, diff_val - min_diff_val))
+
+                if show_tiles:
+                    avg_val = row.get("avg_ts")
+                    if (
+                        pd.notna(avg_val)
+                        and str(avg_val).strip() != ""
+                        and str(avg_val).strip().lower() != "n/a"
+                    ):
+                        ts_val = str(avg_val)
+                    else:
+                        min_val = row.get("min_ts")
+                        ts_val = str(min_val) if pd.notna(min_val) else ""
+
+                    if ts_val:
+                        bar_text.append(f"{pct}<br><sub>{ts_val}</sub>")
+                    else:
+                        bar_text.append(f"{pct}")
+                else:
+                    bar_text.append(f"{pct}")
+
+                custom_data_list.append(
+                    [
+                        row.get("min_ts", ""),
+                        row.get("max_ts", ""),
+                        row.get("diff_text", ""),
+                        min_diff_val,
+                        max_diff_val,
+                        row.get("avg_ts", ""),
+                        exp,
+                    ]
+                )
+
+        if not x_vals:
+            continue
+
+        pattern_shape = hatch_patterns[i % len(hatch_patterns)]
+        bar_fill = latex_colors[i % len(latex_colors)]
+        method_as_latex = f"{method}"
+
+        # Trace 1: The visible colored bar with error whiskers
+        fig_latex.add_trace(
+            go.Bar(
+                name=method_as_latex,
+                x=x_vals,
+                y=y_vals,
+                width=[bar_width] * len(x_vals),
+                cliponaxis=False,
+                marker=dict(
+                    color=bar_fill,
+                    pattern=dict(shape=pattern_shape, solidity=0.3, size=7),
+                    line=dict(color="#111111", width=1.1),
+                ),
+                error_y=dict(
+                    type="data",
+                    symmetric=False,
+                    array=err_plus,
+                    arrayminus=err_minus,
+                    thickness=1.2,
+                    width=4,
+                    color="#111111",
+                ),
+                customdata=custom_data_list,
+                hovertemplate=(
+                    "<b>%{customdata[6]}</b><br>"
+                    "Method: " + method + "<br>"
+                    "Difference: %{customdata[2]}<br>"
+                    "Avg TS: %{customdata[5]}<br>"
+                    "Min Diff: %{customdata[3]:.2f}%<br>"
+                    "Max Diff: %{customdata[4]:.2f}%<br>"
+                    "Min TS: %{customdata[0]}<br>"
+                    "Max TS: %{customdata[1]}<extra></extra>"
+                ),
+            )
+        )
+
+        # Trace 2: Invisible companion bar positioning text above whiskers
+        fig_latex.add_trace(
+            go.Bar(
+                name=method_as_latex,
+                x=x_vals,
+                y=whisker_tops,
+                width=[bar_width] * len(x_vals),
+                text=bar_text,
+                textposition="outside",
+                textfont=dict(size=14, color="#111111"),
+                cliponaxis=False,
+                marker=dict(
+                    color="rgba(0,0,0,0)",
+                    line=dict(color="rgba(0,0,0,0)", width=0),
+                ),
+                showlegend=False,
+                hoverinfo="skip",
+            )
+        )
+
+    # 9. Configure layout
+    fig_latex.update_layout(
+        barmode="overlay",
+        plot_bgcolor="#FFFFFF",
+        paper_bgcolor="#FFFFFF",
+        font=dict(
+            family="CMU Sans Serif, Computer Modern Sans, DejaVu Sans, Helvetica, Arial, sans-serif",
+            size=13,
+            color="#111111",
+        ),
+        xaxis=dict(
+            title=dict(
+                text="Matrix Multiplication MxNxK",
+                font=dict(size=14),
+                standoff=12,
+            ),
+            range=[-edge_padding, max_x + edge_padding],
+            tickmode="array",
+            tickvals=exp_center_ticks,
+            ticktext=tick_labels,
+            showline=True,
+            linecolor="#111111",
+            linewidth=1.2,
+            mirror=True,
+            ticks="outside",
+            ticklen=5,
+            tickwidth=1.1,
+            tickcolor="#111111",
+            showgrid=False,
+        ),
+        yaxis=dict(
+            title=dict(
+                text="Percentage (%) Difference from Fastest Tile Observed (FTO)",
+                font=dict(size=14),
+            ),
+            range=[0, y_upper_limit],
+            showline=True,
+            linecolor="#111111",
+            linewidth=1.2,
+            mirror=True,
+            ticks="outside",
+            ticklen=5,
+            tickwidth=1.1,
+            tickcolor="#111111",
+            showgrid=True,
+            gridcolor="#E2E2E2",
+            gridwidth=0.8,
+            zeroline=True,
+            zerolinecolor="#111111",
+            zerolinewidth=1.0,
+            automargin=False,
+        ),
+        annotations=[
+            dict(
+                text="<b>Comparison of Tile Selection Methods for Snitch</b>",
+                xref="paper",
+                yref="paper",
+                x=0.0,
+                y=1.06,
+                xanchor="left",
+                yanchor="middle",
+                showarrow=False,
+                font=dict(
+                    family="CMU Sans Serif, Computer Modern Sans, DejaVu Sans, Helvetica, Arial, sans-serif",
+                    size=14,
+                    color="#111111",
+                ),
+            ),
+            # FTO annotation positioned cleanly outside the lower-left corner
+            dict(
+                text="<span style='color: #00cc96;'><i><b>FTO</b></i></span>",
+                xref="paper",
+                yref="paper",
+                x=-0.015,
+                y=-0.11,
+                xanchor="right",
+                yanchor="middle",
+                showarrow=False,
+                font=dict(
+                    family="CMU Sans Serif, Computer Modern Sans, DejaVu Sans, Helvetica, Arial, sans-serif",
+                    size=13,
+                ),
+            ),
+        ],
+        legend=dict(
+            orientation="h",
+            x=1.0,
+            xanchor="right",
+            y=1.06,
+            yanchor="middle",
+            bgcolor="rgba(255, 255, 255, 0.95)",
+            bordercolor="#111111",
+            borderwidth=1.0,
+        ),
+        margin=dict(t=55, b=90, l=75, r=40),
     )
 
     return fig_latex
