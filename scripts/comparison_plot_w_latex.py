@@ -60,6 +60,13 @@ def load_experiment_data(experiments, data_dir):
             min_diff_val = (
                 float(row["min_diff"]) if pd.notna(row.get("min_diff")) else diff_val
             )
+            norm_val = float(row["norm"])
+            max_norm_val = (
+                float(row["max_norm"]) if pd.notna(row.get("max_norm")) else norm_val
+            )
+            min_norm_val = (
+                float(row["min_norm"]) if pd.notna(row.get("min_norm")) else norm_val
+            )
 
             diff_text = (
                 f"{diff_val:.2f}%" if 0 < diff_val < 10 else f"{diff_val:.1f}%"
@@ -79,6 +86,9 @@ def load_experiment_data(experiments, data_dir):
                     "diff": diff_val,
                     "max_diff": max_diff_val,
                     "min_diff": min_diff_val,
+                    "norm": norm_val,
+                    "max_norm": max_norm_val,
+                    "min_norm": min_norm_val,
                     "diff_text": diff_text,
                 }
             )
@@ -554,7 +564,7 @@ def main():
     fig2 = create_search_space_graph(df_stats)
     # fig3 = lgu.create_latex_diff_graph_whisker_above_continuous(df_sel_method,EXPERIMENT_LABELS,show_tiles=True)
     fig3 = lgu.create_latex_diff_graph_FTO_continuous(df_sel_method,EXPERIMENT_LABELS,show_tiles=True)
-    #fig3 = lgu.create_latex_norm_graph(df_sel_method,EXPERIMENT_LABELS,show_tiles=True,THRESHOLD=100)
+    fig3_2 = lgu.create_latex_norm_graph_jagged(df_sel_method,EXPERIMENT_LABELS,show_tiles=True,THRESHOLD=1,newBottom=0.9)
     fig3_5 = lgu.create_latex_diff_graph_whisker_above(df_sel_method,EXPERIMENT_LABELS,show_tiles=True)
     #fig3 = lgu.create_latex_diff_graph_legend_right(df_sel_method,EXPERIMENT_LABELS,show_tiles=True)
     fig4 = create_diff_graph_bold(df_sel_method)
@@ -575,10 +585,19 @@ def main():
 
     # 2. Export final bolded bar graph as high-resolution PDF
     OUT_DIR.mkdir(parents=True, exist_ok=True)
-    out_pdf_file = OUT_DIR / "comparison_plot.pdf"
-    
+    out_pdf_file = OUT_DIR / "comparison_plot_pct.pdf"    
     # Optional dimensioning: scale=3 renders high-DPI raster text/assets while preserving vector shapes
     fig3.write_image(
+        str(out_pdf_file),
+        width=1200,
+        height=600,
+        scale=3,
+    )
+    #out_pdf_file = lgu.export_diff_graph_to_pdf(fig3_5,OUT_DIR)
+    print(f"Generated high-resolution PDF saved to: {out_pdf_file}")
+    out_pdf_file = OUT_DIR / "comparison_plot_norm.pdf"    
+    # Optional dimensioning: scale=3 renders high-DPI raster text/assets while preserving vector shapes
+    fig3_2.write_image(
         str(out_pdf_file),
         width=1200,
         height=600,
