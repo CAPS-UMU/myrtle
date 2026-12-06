@@ -4,6 +4,8 @@ import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
 import latex_graph_utils as lgu
+import comparison_plot_utils as utils
+import ablation_plot as apss
 # Directory configurations
 SCRIPT_DIR = pathlib.Path(__file__).parent.resolve()
 BASE_DIR = SCRIPT_DIR.parent
@@ -562,9 +564,26 @@ def main():
 
     fig1, text_pct_only, text_with_names = create_diff_graph(df_sel_method)
     fig2 = create_search_space_graph(df_stats)
-    # fig3 = lgu.create_latex_diff_graph_whisker_above_continuous(df_sel_method,EXPERIMENT_LABELS,show_tiles=True)
-    fig3 = lgu.create_latex_diff_graph_FTO_continuous(df_sel_method,EXPERIMENT_LABELS,show_tiles=True)
-    fig3_2 = lgu.create_latex_norm_graph_jagged(df_sel_method,EXPERIMENT_LABELS,show_tiles=True,THRESHOLD=1,newBottom=0.9)
+    #fig3 = lgu.create_latex_diff_graph_FTO_continuous(df_sel_method,EXPERIMENT_LABELS,show_tiles=True)
+    fig3 = utils.create_latex_diff_graph_FTO_continuous(df_sel_method,EXPERIMENT_LABELS,show_tiles=True,THRESHOLD=5,newBottom=0.0,topWhisker=False)
+    fig3_2 = utils.create_latex_norm_graph_jagged(df_sel_method,EXPERIMENT_LABELS,show_tiles=True,THRESHOLD=1,newBottom=0.9,topWhisker=False)
+    fig3_2_skinny = utils.create_latex_norm_graph_jagged_skinny(df_sel_method,EXPERIMENT_LABELS,show_tiles=False,THRESHOLD=1,newBottom=0.9,topWhisker=False)
+    
+    latex_colors = [
+        "#636efa",  # dark blue
+        "#ef553b",  # red
+        "#19d3f3",  # cyan
+        "#ffa15a",#yellow/orange
+        "#00cc96",  # green
+        "#ab63fa",  # purple
+    ]
+    hatch_patterns = ["/", "+", "\\", "-","x",".",]
+    unique_methods=["↑mnk","↑mnk, m|8","↑mnk, myrtle","↑mnkPerCore, myrtle","↑FMADDsMULsPerCore, myrtle","myrtle"]
+    fig3_3 = utils.create_latex_diff_graph_FTO_continuous(df_sel_method,EXPERIMENT_LABELS,show_tiles=False,THRESHOLD=5,newBottom=0.0,topWhisker=False,latex_colors=latex_colors,hatch_patterns=hatch_patterns,unique_methods=unique_methods)
+    
+    fig3_4 = apss.ablation_plot_skinny_subgroups(df_sel_method,EXPERIMENT_LABELS,show_tiles=False,THRESHOLD=7,newBottom=0.93,topWhisker=False,latex_colors=latex_colors,hatch_patterns=hatch_patterns,unique_methods=unique_methods,norm=False)
+    
+
     fig3_5 = lgu.create_latex_diff_graph_whisker_above(df_sel_method,EXPERIMENT_LABELS,show_tiles=True)
     #fig3 = lgu.create_latex_diff_graph_legend_right(df_sel_method,EXPERIMENT_LABELS,show_tiles=True)
     fig4 = create_diff_graph_bold(df_sel_method)
@@ -585,26 +604,49 @@ def main():
 
     # 2. Export final bolded bar graph as high-resolution PDF
     OUT_DIR.mkdir(parents=True, exist_ok=True)
-    out_pdf_file = OUT_DIR / "comparison_plot_pct.pdf"    
-    # Optional dimensioning: scale=3 renders high-DPI raster text/assets while preserving vector shapes
-    fig3.write_image(
+    # out_pdf_file = OUT_DIR / "comparison_plot_pct.pdf"    
+    # # Optional dimensioning: scale=3 renders high-DPI raster text/assets while preserving vector shapes
+    # fig3.write_image(
+    #     str(out_pdf_file),
+    #     width=1200,
+    #     height=600,
+    #     scale=3,
+    # )
+    # #out_pdf_file = lgu.export_diff_graph_to_pdf(fig3_5,OUT_DIR)
+    # print(f"Generated high-resolution PDF saved to: {out_pdf_file}")
+    # out_pdf_file = OUT_DIR / "comparison_plot_norm.pdf"    
+    # fig3_2.write_image(
+    #     str(out_pdf_file),
+    #     width=1200,
+    #     height=600,
+    #     scale=3,
+    # )
+    # print(f"Generated high-resolution PDF saved to: {out_pdf_file}")
+    # out_pdf_file = OUT_DIR / "comparison_plot_norm_skinny.pdf" 
+    # fig3_2_skinny.write_image(
+    #     str(out_pdf_file),
+    #     width=600,
+    #     height=600,
+    #     scale=3,
+    # )
+    # print(f"Generated high-resolution PDF saved to: {out_pdf_file}")
+    # out_pdf_file = OUT_DIR / "ablation_plot_pct.pdf" 
+    # fig3_3.write_image(
+    #     str(out_pdf_file),
+    #     width=1200,
+    #     height=600,
+    #     scale=3,
+    # )
+    # print(f"Generated high-resolution PDF saved to: {out_pdf_file}")
+    out_pdf_file = OUT_DIR / "ablation_plot_norm_skinny.pdf" 
+    fig3_4.write_image(
         str(out_pdf_file),
-        width=1200,
+        width=600,
         height=600,
         scale=3,
     )
-    #out_pdf_file = lgu.export_diff_graph_to_pdf(fig3_5,OUT_DIR)
     print(f"Generated high-resolution PDF saved to: {out_pdf_file}")
-    out_pdf_file = OUT_DIR / "comparison_plot_norm.pdf"    
-    # Optional dimensioning: scale=3 renders high-DPI raster text/assets while preserving vector shapes
-    fig3_2.write_image(
-        str(out_pdf_file),
-        width=1200,
-        height=600,
-        scale=3,
-    )
-    #out_pdf_file = lgu.export_diff_graph_to_pdf(fig3_5,OUT_DIR)
-    print(f"Generated high-resolution PDF saved to: {out_pdf_file}")
+
 
 
 if __name__ == "__main__":
