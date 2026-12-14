@@ -572,16 +572,16 @@ def main():
     latex_colors = [
         "#636efa",  # dark blue
         "#ef553b",  # red
-        "#19d3f3",  # cyan
+        "#f9f871", #yellow #"#e86dbe",#pink "#899836",#"#00cc96",  # green
         "#ffa15a",#yellow/orange
-        "#00cc96",  # green
+        "#bdf988",  # lime
         "#ab63fa",  # purple
     ]
     hatch_patterns = ["/", "+", "\\", "-","x",".",]
     unique_methods=["↑mnk","↑mnk, m|8","↑mnk, myrtle","↑mnkPerCore, myrtle","↑FMADDsMULsPerCore, myrtle","myrtle"]
     fig3_3 = utils.create_latex_diff_graph_FTO_continuous(df_sel_method,EXPERIMENT_LABELS,show_tiles=False,THRESHOLD=5,newBottom=0.0,topWhisker=False,latex_colors=latex_colors,hatch_patterns=hatch_patterns,unique_methods=unique_methods)
     
-    fig3_4 = apss.ablation_plot_skinny_subgroups(df_sel_method,EXPERIMENT_LABELS,show_tiles=False,THRESHOLD=7,newBottom=0.93,topWhisker=False,latex_colors=latex_colors,hatch_patterns=hatch_patterns,unique_methods=unique_methods,norm=False)
+    fig3_4 = apss.ablation_plot_skinny_subgroups(df_sel_method,EXPERIMENT_LABELS,show_tiles=False,THRESHOLD=2,newBottom=0.0,topWhisker=False,latex_colors=latex_colors,hatch_patterns=hatch_patterns,unique_methods=unique_methods,norm=False)
     
 
     fig3_5 = lgu.create_latex_diff_graph_whisker_above(df_sel_method,EXPERIMENT_LABELS,show_tiles=True)
@@ -622,14 +622,14 @@ def main():
     #     scale=3,
     # )
     # print(f"Generated high-resolution PDF saved to: {out_pdf_file}")
-    # out_pdf_file = OUT_DIR / "comparison_plot_norm_skinny.pdf" 
-    # fig3_2_skinny.write_image(
-    #     str(out_pdf_file),
-    #     width=600,
-    #     height=600,
-    #     scale=3,
-    # )
-    # print(f"Generated high-resolution PDF saved to: {out_pdf_file}")
+    out_pdf_file = OUT_DIR / "comparison_plot_norm_skinny.pdf" 
+    fig3_2_skinny.write_image(
+        str(out_pdf_file),
+        width=650,
+        height=600,
+        scale=3,
+    )
+    print(f"Generated high-resolution PDF saved to: {out_pdf_file}")
     # out_pdf_file = OUT_DIR / "ablation_plot_pct.pdf" 
     # fig3_3.write_image(
     #     str(out_pdf_file),
@@ -638,7 +638,7 @@ def main():
     #     scale=3,
     # )
     # print(f"Generated high-resolution PDF saved to: {out_pdf_file}")
-    out_pdf_file = OUT_DIR / "ablation_plot_norm_skinny.pdf" 
+    out_pdf_file = OUT_DIR / "ablation_plot_pct_skinny.pdf" 
     fig3_4.write_image(
         str(out_pdf_file),
         width=600,

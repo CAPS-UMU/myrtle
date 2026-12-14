@@ -1,9 +1,9 @@
-    
 import pandas as pd
 import plotly.graph_objects as go
 from pathlib import Path
 import numpy as np
 import re
+
 
 def ablation_plot_skinny_subgroups(
     df_sel_method,
@@ -33,13 +33,15 @@ def ablation_plot_skinny_subgroups(
     subgroup_section_gap_ratio=0.12,
 ):
     if norm:
-     norm_str = "norm"
-     max_norm_str = "max_norm"
-     min_norm_str="min_norm"
+        norm_str = "norm"
+        max_norm_str = "max_norm"
+        min_norm_str = "min_norm"
+        y_axis_text = "Normalized Execution Time"
     else:
-     norm_str = "diff"
-     max_norm_str = "max_diff"
-     min_norm_str="min_diff"
+        norm_str = "diff"
+        max_norm_str = "max_diff"
+        min_norm_str = "min_diff"
+        y_axis_text = "% Difference from Fastest Tile Observed (FTO)"
 
     y_upper_limit = float(THRESHOLD)
     bottom_val = float(newBottom)
@@ -82,13 +84,13 @@ def ablation_plot_skinny_subgroups(
         m: ("FTO" if str(m).strip().lower() == "fastest observed" else str(m))
         for m in unique_methods
     }
-    # Hardcode custom legend labels here (keys must match df_sel_method["sel_method"])
+    # Use \substack inside MathJax so the two-line entry centers evenly
     custom_legend_names = {
         "↑mnk": r"$no \; pruning$",
         "↑mnk, m|8": r"$m | 8$",
-        "↑mnk, myrtle": r"$myrtle$",
+        "↑mnk, myrtle": r"$\substack{\text{myrtle} \\ \text{pruning}}$",
         "deeploy*": "Custom Name 3",
-        "myrtle": r"$myrtle$",
+        "myrtle": r"$\substack{\text{myrtle} \\ \text{selection}}$",
         "fastest observed": "FTO",
         "↑mnkPerCore, myrtle": r"$\uparrow\frac{\text{mnk}}{\text{core}}$",
         "↑FMADDsMULsPerCore, myrtle": r"$\uparrow\frac{\text{ArithOps}}{\text{core}}$",
@@ -134,7 +136,7 @@ def ablation_plot_skinny_subgroups(
     section_gap_pool = total_axis_span * 0.05
 
     bar_width = (bar_pool / total_bars) if total_bars > 0 else 1.0
-    intra_gap = (gap_pool / (num_subgroups - 2)) if num_subgroups > 2 else 0.0
+    intra_gap = (gap_pool / (num_subgroups - 2)) if num_subgroups > 2 and norm else 0.0
     section_gap = section_gap_pool if len(EXPERIMENT_LABELS) > 0 else 0.0
 
     subgroup_x_coords = {}
@@ -177,10 +179,20 @@ def ablation_plot_skinny_subgroups(
     tile_annotations = []
     top_whisker_x = []
     top_whisker_y_paper = []
+    bottom_whisker_x = []
+    bottom_whisker_y_paper = []
+
+    blue_color = latex_colors[0] if len(latex_colors) > 0 else "#636efa"
+    red_color = latex_colors[1] if len(latex_colors) > 1 else "#ef553b"
+    has_red_overflow = False
 
     for i, method in enumerate(unique_methods):
         method_subgroup = "prune" if i < 3 else "select"
         df_sub = df_sel_method[df_sel_method["sel_method"] == method].copy()
+
+        pattern_shape = hatch_patterns[i % len(hatch_patterns)]
+        bar_fill = latex_colors[i % len(latex_colors)]
+        legend_name = method_legend_labels[method]
 
         x_vals = []
         y_vals = []
@@ -211,21 +223,33 @@ def ablation_plot_skinny_subgroups(
 
                 hits_top = raw_norm_val >= y_upper_limit
 
+                # Two-tier colored overflow labels:
+                # Tier 1 (closest to top border): blue bars
+                # Tier 2 (above Tier 1): red bars
                 if raw_norm_val > y_upper_limit:
+                    is_red_bar = (bar_fill.lower() == red_color.lower()) or (i == 1)
+                    if is_red_bar:
+                        has_red_overflow = True
+                        label_y = 1.055
+                        label_color = red_color
+                    else:
+                        label_y = 1.012
+                        label_color = blue_color
+
                     overflow_annotations.append(
                         dict(
                             text=f"<b>{raw_norm_val:.2f}</b>",
                             xref="x",
                             yref="paper",
                             x=x_pos,
-                            y=1.015,
+                            y=label_y,
                             xanchor="center",
                             yanchor="bottom",
                             showarrow=False,
                             font=dict(
                                 family="CMU Sans Serif, Computer Modern Sans, DejaVu Sans, Helvetica, Arial, sans-serif",
                                 size=11,
-                                color="#111111",
+                                color=label_color,
                             ),
                         )
                     )
@@ -234,8 +258,47 @@ def ablation_plot_skinny_subgroups(
                 clamped_max = map_y(min(raw_max_norm_val, y_upper_limit))
                 clamped_min = map_y(min(raw_min_norm_val, y_upper_limit))
 
+                # Print bar and whisker y-values for FMADDsMULsPerCore
+                if "fmaddsmulspercore" in str(method).lower():
+                    plotted_top_whisker_y = (
+                        map_y(raw_max_norm_val)
+                        if (show_top_whisker and raw_max_norm_val > y_upper_limit)
+                        else clamped_max
+                    )
+                    plotted_bottom_whisker_y = clamped_min
+                    print(
+                        f"[{method} | {_extract_mxnxk(exp)}] "
+                        f"Bar y = {raw_norm_val:.6f} (plotted: {clamped_y:.6f}), "
+                        f"Top whisker y = {raw_max_norm_val:.6f} (plotted: {plotted_top_whisker_y:.6f}), "
+                        f"Bottom whisker y = {raw_min_norm_val:.6f} (plotted: {plotted_bottom_whisker_y:.6f})"
+                    )
+
                 has_whisker = raw_max_norm_val > raw_norm_val
                 paper_top_for_label = None
+
+                # Explicitly draw bottom whisker when the bar hits/exceeds THRESHOLD
+                if hits_top and clamped_min < clamped_y:
+                    paper_top_bar = mapped_to_paper_y(clamped_y)
+                    paper_bottom_cap = mapped_to_paper_y(clamped_min)
+                    cap_half_w = bar_width * 0.14
+                    bottom_whisker_x.extend(
+                        [
+                            x_pos,
+                            x_pos,
+                            x_pos - cap_half_w,
+                            x_pos + cap_half_w,
+                            None,
+                        ]
+                    )
+                    bottom_whisker_y_paper.extend(
+                        [
+                            paper_top_bar,
+                            paper_bottom_cap,
+                            paper_bottom_cap,
+                            paper_bottom_cap,
+                            None,
+                        ]
+                    )
 
                 if show_top_whisker and raw_max_norm_val > y_upper_limit:
                     paper_top = mapped_to_paper_y(map_y(raw_max_norm_val))
@@ -300,7 +363,7 @@ def ablation_plot_skinny_subgroups(
                 x_vals.append(x_pos)
                 y_vals.append(clamped_y)
                 err_plus.append(max(0.0, clamped_max - clamped_y))
-                err_minus.append(max(0.0, clamped_y - clamped_min))
+                err_minus.append(0.0 if hits_top else max(0.0, clamped_y - clamped_min))
 
                 custom_data_list.append(
                     [
@@ -317,10 +380,6 @@ def ablation_plot_skinny_subgroups(
 
         if not x_vals:
             continue
-
-        pattern_shape = hatch_patterns[i % len(hatch_patterns)]
-        bar_fill = latex_colors[i % len(latex_colors)]
-        legend_name = method_legend_labels[method]
 
         fig_latex.add_trace(
             go.Bar(
@@ -347,7 +406,7 @@ def ablation_plot_skinny_subgroups(
                 customdata=custom_data_list,
                 hovertemplate=(
                     "<b>%{customdata[6]}</b><br>"
-                    "Method: " + legend_name + "<br>"
+                    "Method: " + str(method) + "<br>"
                     "Value: %{customdata[7]:.4f}<br>"
                     "Avg TS: %{customdata[5]}<br>"
                     "Min: %{customdata[3]:.4f}<br>"
@@ -357,6 +416,34 @@ def ablation_plot_skinny_subgroups(
                 ),
             )
         )
+
+    # Render bottom whiskers for threshold-clipped bars
+    if bottom_whisker_x:
+        for idx in range(0, len(bottom_whisker_x), 5):
+            x0_stem, _, x_cap_l, x_cap_r, _ = bottom_whisker_x[idx : idx + 5]
+            y0_p, y1_p, _, _, _ = bottom_whisker_y_paper[idx : idx + 5]
+            fig_latex.add_shape(
+                type="line",
+                xref="x",
+                yref="paper",
+                x0=x0_stem,
+                x1=x0_stem,
+                y0=y0_p,
+                y1=y1_p,
+                line=dict(color="#111111", width=1.2),
+                layer="above",
+            )
+            fig_latex.add_shape(
+                type="line",
+                xref="x",
+                yref="paper",
+                x0=x_cap_l,
+                x1=x_cap_r,
+                y0=y1_p,
+                y1=y1_p,
+                line=dict(color="#111111", width=1.2),
+                layer="above",
+            )
 
     if show_top_whisker and top_whisker_x:
         for idx in range(0, len(top_whisker_x), 5):
@@ -397,7 +484,7 @@ def ablation_plot_skinny_subgroups(
 
         yaxis_config = dict(
             title=dict(
-                text="Normalized Execution Time",
+                text=y_axis_text,
                 font=dict(size=14),
             ),
             range=[0.0, y_upper_limit],
@@ -464,7 +551,7 @@ def ablation_plot_skinny_subgroups(
     else:
         yaxis_config = dict(
             title=dict(
-                text="Normalized Execution Time",
+                text=y_axis_text,
                 font=dict(size=14),
             ),
             range=[0.0, y_upper_limit],
@@ -510,40 +597,72 @@ def ablation_plot_skinny_subgroups(
             layer="above",
         )
 
+    # Full-width legend box (x=0 to x=1) sized to accommodate larger font + two-line labels
+    legend_box_height = 0.125
     has_overflow = bool(overflow_annotations)
-    title_y = 1.40 if has_overflow else 1.25
-    legend_y = 1.09 if has_overflow else 1.03
-    top_margin = 205 if has_overflow else 125
+    if norm:
+        if has_red_overflow:
+            title_y = 1.51
+            legend_y = 1.14
+            top_margin = 245
+            subgraph_height = 1.28
+        elif has_overflow:
+            title_y = 1.45
+            legend_y = 1.09
+            top_margin = 225
+            subgraph_height = 1.23
+        else:
+            title_y = 1.31
+            legend_y = 1.03
+            top_margin = 155
+            subgraph_height = 1.17
+        legend_bottom_y = legend_y
+        legend_top_y = legend_y + legend_box_height
+    else:
+        if has_red_overflow:
+            title_y = 1.36
+            legend_y = 1.14
+            top_margin = 155
+            subgraph_height = 1.29
+        elif has_overflow:
+            title_y = 1.34
+            legend_y = 1.09
+            top_margin = 170
+            subgraph_height = 1.24
+        else:
+            title_y = 1.01
+            legend_y = 0.90
+            top_margin = 105
+            subgraph_height = 1.19
+        legend_bottom_y = legend_y
+        legend_top_y = legend_y + legend_box_height
 
-    legend_bottom_y = legend_y
-    legend_top_y = legend_y + 0.082
+    legend_mid_y = legend_bottom_y + (legend_box_height * 0.5)
 
+    # Outer border snapped to exact graph width (x=0 to x=1 in paper coords)
+    fig_latex.add_shape(
+        type="rect",
+        xref="paper",
+        yref="paper",
+        x0=0.0,
+        x1=1.0,
+        y0=legend_bottom_y,
+        y1=legend_top_y,
+        fillcolor="rgba(255, 255, 255, 0)",
+        line=dict(color="#111111", width=1.0),
+    )
+
+    # Center vertical divider inside the full-width legend box
     fig_latex.add_shape(
         type="line",
         xref="paper",
         yref="paper",
         x0=0.5,
         x1=0.5,
-        y0=legend_bottom_y,#,legend_y,
-        y1=legend_top_y,#legend_y + 0.065,
+        y0=legend_bottom_y,
+        y1=legend_top_y,
         line=dict(color="#111111", width=1.0),
     )
-
-    # Full-width legend border snapped to the exact plot edges (x=0 to x=1)
-    # fig_latex.add_shape(
-    #     type="rect",
-    #     xref="paper",
-    #     yref="paper",
-    #     x0=0.0,
-    #     x1=1.0,
-    #     y0=legend_bottom_y,
-    #     y1=legend_top_y,
-    #     fillcolor="rgba(255, 255, 255, 0.95)",
-    #     line=dict(color="#111111", width=1.0),
-    #     layer="below",
-    # )
-
-    
 
     subgroup_banner_annotations = []
     if prune_centers:
@@ -553,7 +672,7 @@ def ablation_plot_skinny_subgroups(
                 xref="x",
                 yref="paper",
                 x=float(np.mean(prune_centers)),
-                y=1.15,
+                y=subgraph_height,
                 xanchor="center",
                 yanchor="bottom",
                 showarrow=False,
@@ -571,7 +690,7 @@ def ablation_plot_skinny_subgroups(
                 xref="x",
                 yref="paper",
                 x=float(np.mean(select_centers)),
-                y=1.15,
+                y=subgraph_height,
                 xanchor="center",
                 yanchor="bottom",
                 showarrow=False,
@@ -638,16 +757,19 @@ def ablation_plot_skinny_subgroups(
         ),
         yaxis=yaxis_config,
         annotations=annotations,
-legend=dict(
+        legend=dict(
             orientation="h",
             x=0.5,
             xanchor="center",
-            y=legend_y,
-            yanchor="bottom",
-            font=dict(size=11),
+            y=legend_mid_y,
+            yanchor="middle",
+            itemwidth=30,
+            indentation=-4,
+            entrywidth=0,
+            entrywidthmode="pixels",
+            font=dict(size=13),
             bgcolor="rgba(255, 255, 255, 0)",
-            bordercolor="#111111",
-            borderwidth=1.0,
+            borderwidth=0,
         ),
         margin=dict(t=top_margin, b=80, l=75, r=40),
     )
